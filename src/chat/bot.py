@@ -1,7 +1,13 @@
 """Chat bot module using OpenAI."""
 
+import sys
+from pathlib import Path
 from openai import OpenAI
-from ..config import (
+
+# Add parent directory to path
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
+from config import (
     OPENAI_API_KEY,
     CHAT_MODEL,
     CHAT_TEMPERATURE,
@@ -9,6 +15,16 @@ from ..config import (
     ROBOT_NAME,
     ROBOT_PERSONALITY
 )
+
+
+def safe_print(text):
+    """Print text, removing emojis if needed."""
+    try:
+        print(text)
+    except UnicodeEncodeError:
+        # Remove non-ASCII characters
+        ascii_text = text.encode('ascii', 'ignore').decode('ascii')
+        print(ascii_text)
 
 
 class RobotChatBot:
@@ -44,7 +60,7 @@ class RobotChatBot:
             "content": user_input
         })
         
-        print(f"💭 Thinking about: {user_input}")
+        safe_print(f"[THINK] Thinking about: {user_input}")
         
         try:
             # Get response from OpenAI
@@ -70,14 +86,14 @@ class RobotChatBot:
                     self.conversation_history[0]  # System message
                 ] + self.conversation_history[-(MAX_CHAT_HISTORY-1):]
             
-            print(f"🤖 Response: {assistant_message}")
+            safe_print(f"[ROBOT] Response: {assistant_message}")
             return assistant_message
             
         except Exception as e:
-            print(f"❌ Chat error: {e}")
+            safe_print(f"[ERROR] Chat error: {e}")
             return "Sorry, ik had een probleempje met nadenken. Kun je dat herhalen?"
     
     def clear_history(self):
         """Clear conversation history (keep system message)."""
         self.conversation_history = [self.conversation_history[0]]
-        print("🗑️  Conversation history cleared")
+        safe_print("[CLEAR] Conversation history cleared")

@@ -3,10 +3,15 @@
 import sounddevice as sd
 import soundfile as sf
 import numpy as np
+import sys
 from pathlib import Path
 from datetime import datetime
 from openai import OpenAI
-from ..config import (
+
+# Add parent directory to path
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
+from config import (
     OPENAI_API_KEY,
     WHISPER_MODEL,
     SAMPLE_RATE,
@@ -24,9 +29,26 @@ class SpeechRecognizer:
         self.is_recording = False
         self.audio_data = []
         
+        # Find Jabra device
+        self.audio_device = None
+        devices = sd.query_devices()
+        for i, device in enumerate(devices):
+            if 'jabra' in device['name'].lower():
+                if device['max_input_channels'] > 0:
+                    self.audio_device = i
+                    print(f"[AUDIO] Found Jabra input: {device['name']} (ID: {i})")
+                    break
+        
+        if self.audio_device is None:
+            print("[AUDIO] No Jabra found, using default input")
+        
+        # Set as default input device
+        if self.audio_device is not None:
+            sd.default.device = (self.audio_device, sd.default.device[1])
+        
     def start_recording(self):
         """Start recording audio."""
-        print("🎤 Listening...")
+        print("[MIC] Listening...")
         self.is_recording = True
         self.audio_data = []
         
@@ -35,7 +57,7 @@ class SpeechRecognizer:
         self.is_recording = False
         
         if not self.audio_data:
-            print("❌ No audio recorded")
+            print("[ERROR] No audio recorded")
             return ""
             
         # Save audio to file
@@ -44,7 +66,7 @@ class SpeechRecognizer:
         
         audio_array = np.concatenate(self.audio_data)
         sf.write(audio_file, audio_array, SAMPLE_RATE)
-        print(f"💾 Audio saved: {audio_file}")
+        print(f"[SAVE] Audio saved: {audio_file}")
         
         # Transcribe with Whisper
         try:
@@ -56,11 +78,11 @@ class SpeechRecognizer:
                 )
             
             text = transcript.text
-            print(f"📝 Transcribed: {text}")
+            print(f"[TEXT] Transcribed: {text}")
             return text
             
         except Exception as e:
-            print(f"❌ Transcription error: {e}")
+            print(f"[ERROR] Transcription error: {e}")
             return ""
     
     def record_audio_chunk(self, duration: float = 0.1):
@@ -73,9 +95,10 @@ class SpeechRecognizer:
                 int(duration * SAMPLE_RATE),
                 samplerate=SAMPLE_RATE,
                 channels=CHANNELS,
-                dtype='float32'
+                dtype='float32',
+                device=self.audio_device
             )
             sd.wait()
             self.audio_data.append(audio)
         except Exception as e:
-            print(f"❌ Recording error: {e}")
+            print(f"[ERROR] Recording error: {e}")

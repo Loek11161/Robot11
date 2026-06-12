@@ -2,10 +2,15 @@
 
 import sounddevice as sd
 import soundfile as sf
+import sys
 from pathlib import Path
 from datetime import datetime
 from openai import OpenAI
-from ..config import (
+
+# Add parent directory to path
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
+from config import (
     OPENAI_API_KEY,
     TTS_MODEL,
     TTS_VOICE,
@@ -21,13 +26,30 @@ class SpeechSynthesizer:
         """Initialize speech synthesizer."""
         self.client = OpenAI(api_key=OPENAI_API_KEY)
         
+        # Find Jabra device
+        self.audio_device = None
+        devices = sd.query_devices()
+        for i, device in enumerate(devices):
+            if 'jabra' in device['name'].lower():
+                if device['max_output_channels'] > 0:
+                    self.audio_device = i
+                    print(f"[AUDIO] Found Jabra output: {device['name']} (ID: {i})")
+                    break
+        
+        if self.audio_device is None:
+            print("[AUDIO] No Jabra found, using default output")
+        
+        # Set as default output device
+        if self.audio_device is not None:
+            sd.default.device = (sd.default.device[0], self.audio_device)
+        
     def speak(self, text: str):
         """Convert text to speech and play it."""
         if not text:
-            print("⚠️  No text to speak")
+            print("[WARN]  No text to speak")
             return
             
-        print(f"🤖 Speaking: {text}")
+        print(f"[ROBOT] Speaking: {text}")
         
         try:
             # Generate speech with OpenAI TTS
@@ -41,14 +63,15 @@ class SpeechSynthesizer:
             timestamp = datetime.now().strftime("%H%M%S")
             audio_file = AUDIO_OUTPUT_DIR / f"output_{timestamp}.mp3"
             response.stream_to_file(audio_file)
-            print(f"💾 Audio saved: {audio_file}")
+            print(f"[SAVE] Audio saved: {audio_file}")
             
-            # Play audio through Jabra speaker
+            # Play audio through specified device (Jabra or default)
             data, samplerate = sf.read(audio_file)
-            sd.play(data, samplerate)
+            print(f"[AUDIO] Playing on device: {self.audio_device}")
+            sd.play(data, samplerate, device=self.audio_device)
             sd.wait()  # Wait until playback is finished
             
-            print("✅ Speech completed")
+            print("[OK] Speech completed")
             
         except Exception as e:
-            print(f"❌ TTS error: {e}")
+            print(f"[ERROR] TTS error: {e}")
